@@ -10,7 +10,9 @@ import javafx.scene.input.MouseEvent;
 import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.FlowPane;
-import javafx.stage.Stage;
+
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 
 public class StudentManagementSceneCreator extends SceneCreator implements EventHandler<MouseEvent> {
 
@@ -25,18 +27,13 @@ public class StudentManagementSceneCreator extends SceneCreator implements Event
     Label nameLbl, surnameLbl, phoneNumberLbl, amLbl, emailLbl, departmentLbl, birthdayLbl, MaxBooksLbl;
 
     // Input fields used to enter and edit student information
-    TextField nameField, surnameField, idField, phoneNumberField, amField, emailField, departmentField, birthdayField, MaxBooksField;
-
-    Stage stage;
-
-    // Stores a newly created student before and after adding it to the application data
-    private Student newStudent;
+    TextField nameField, surnameField, phoneNumberField, amField, emailField, departmentField, birthdayField, MaxBooksField;
 
     // Observable list used to display and update student data in the table
-    private static final ObservableList<Student> studentList = FXCollections.observableArrayList();
+    private final ObservableList<Student> studentList = FXCollections.observableArrayList();
 
     // Table used to display the students stored in the application
-    private static TableView<Student> studentTable;
+    private TableView<Student> studentTable;
     
     // Initializes the interface components and configures the student management scene
     public StudentManagementSceneCreator(int width, int height) {
@@ -176,9 +173,8 @@ public class StudentManagementSceneCreator extends SceneCreator implements Event
     }
 
     // Creates a new student and adds it to the application data
-    public void addStudent(String name, String surname, String birthday, String phoneNumber, String email, String studentid, String department) {
-        newStudent = new Student(name, surname, birthday, phoneNumber, email, studentid, department);
-        App.DataStore.addStudent(newStudent);
+    public void addStudent(Student student) {
+        App.DataStore.addStudent(student);
         tableSync();
     }
 
@@ -196,21 +192,20 @@ public class StudentManagementSceneCreator extends SceneCreator implements Event
         // Creates and adds a new student using the values entered in the input fields
         if (source == newStudentBtn) {
             try {
-                String name = nameField.getText();
-                String surname = surnameField.getText();
-                String birthday = birthdayField.getText();
-                String email = emailField.getText();
-                String studentid = amField.getText();
-                String department = departmentField.getText();
-                String phoneNumber = phoneNumberField.getText();
-                int maxBooks = Integer.parseInt(MaxBooksField.getText().trim());
-
-                addStudent(name, surname, birthday, phoneNumber, email, studentid, department);
+                int maxBooks = validateStudentInput(null);
+                Student newStudent = new Student(
+                        nameField.getText(),
+                        surnameField.getText(),
+                        birthdayField.getText(),
+                        phoneNumberField.getText(),
+                        emailField.getText(),
+                        amField.getText(),
+                        departmentField.getText());
                 newStudent.setMaxBooks(maxBooks);
-                tableSync();
+                addStudent(newStudent);
                 clearTextFields();
-            } catch (NumberFormatException ex) {
-                showAlert("Σφάλμα εισόδου", "Μη έγκυρες αριθμητικές τιμές", "Σιγουρέψου ότι το πεδίο 'Μέγιστος αριθμός βιβλίων' περιέχει μόνο αριθμούς.");
+            } catch (IllegalArgumentException ex) {
+                showAlert("Σφάλμα εισόδου", "Μη έγκυρα στοιχεία φοιτητή", ex.getMessage());
             }
         }
 
@@ -219,6 +214,7 @@ public class StudentManagementSceneCreator extends SceneCreator implements Event
             Student select = studentTable.getSelectionModel().getSelectedItem();
             if (select != null) {
                 try {
+                    int maxBooks = validateStudentInput(select);
                     select.setFirstName(nameField.getText());
                     select.setLastName(surnameField.getText());
                     select.setBirthDate(birthdayField.getText());
@@ -226,12 +222,12 @@ public class StudentManagementSceneCreator extends SceneCreator implements Event
                     select.setStudentId(amField.getText());
                     select.setDepartment(departmentField.getText());
                     select.setPhone(phoneNumberField.getText());
-                    select.setMaxBooks(Integer.parseInt(MaxBooksField.getText()));
+                    select.setMaxBooks(maxBooks);
                     tableSync();
                     studentTable.refresh();
                     clearTextFields();
-                } catch (NumberFormatException ex) {
-                    showAlert("Σφάλμα", "Μη έγκυρες αριθμητικές τιμές", "Μη έγκυρες πληροφορίες για τον Φοιτητή.");
+                } catch (IllegalArgumentException ex) {
+                    showAlert("Σφάλμα", "Μη έγκυρα στοιχεία φοιτητή", ex.getMessage());
                 }
             }
         }
@@ -305,6 +301,55 @@ public class StudentManagementSceneCreator extends SceneCreator implements Event
         departmentField.clear();
         MaxBooksField.clear();
         phoneNumberField.clear();
+    }
+
+    private int validateStudentInput(Student excludedStudent) {
+        requireNonBlank(nameField.getText(), "Το όνομα είναι υποχρεωτικό.");
+        requireNonBlank(surnameField.getText(), "Το επώνυμο είναι υποχρεωτικό.");
+        String studentId = requireNonBlank(amField.getText(), "Ο αριθμός μητρώου είναι υποχρεωτικός.");
+        String email = requireNonBlank(emailField.getText(), "Το email είναι υποχρεωτικό.");
+        requireNonBlank(departmentField.getText(), "Το τμήμα είναι υποχρεωτικό.");
+        requireNonBlank(phoneNumberField.getText(), "Το τηλέφωνο είναι υποχρεωτικό.");
+        String birthDate = requireNonBlank(birthdayField.getText(), "Η ημερομηνία γέννησης είναι υποχρεωτική.");
+
+        if (!email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+            throw new IllegalArgumentException("Το email δεν είναι έγκυρο.");
+        }
+
+        try {
+            LocalDate parsedBirthDate = LocalDate.parse(birthDate);
+            if (parsedBirthDate.isAfter(LocalDate.now())) {
+                throw new IllegalArgumentException("Η ημερομηνία γέννησης δεν μπορεί να είναι μελλοντική.");
+            }
+        } catch (DateTimeParseException exception) {
+            throw new IllegalArgumentException("Η ημερομηνία γέννησης πρέπει να έχει μορφή YYYY-MM-DD.", exception);
+        }
+
+        int maxBooks;
+        try {
+            maxBooks = Integer.parseInt(MaxBooksField.getText().trim());
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException("Ο μέγιστος αριθμός βιβλίων πρέπει να είναι ακέραιος.", exception);
+        }
+        if (maxBooks <= 0) {
+            throw new IllegalArgumentException("Ο μέγιστος αριθμός βιβλίων πρέπει να είναι μεγαλύτερος από το μηδέν.");
+        }
+
+        boolean duplicateId = App.DataStore.getStudents().stream()
+                .anyMatch(student -> student != excludedStudent
+                        && student.getStudentId().equalsIgnoreCase(studentId));
+        if (duplicateId) {
+            throw new IllegalArgumentException("Υπάρχει ήδη φοιτητής με αυτόν τον αριθμό μητρώου.");
+        }
+
+        return maxBooks;
+    }
+
+    private String requireNonBlank(String value, String message) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(message);
+        }
+        return value.trim();
     }
 
     // Creates and displays an error alert with the specified information

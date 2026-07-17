@@ -230,13 +230,13 @@ public class LoanManagementSceneCreator extends SceneCreator implements EventHan
             calculateFine();
         }
         else if (source == showActiveBtn) {
-            filterLoans("Ενεργός");
+            filterLoans(Loan.STATUS_ACTIVE);
         } 
         else if (source == showOverdueBtn) {
-            filterLoans("Καθυστερημένος");
+            filterLoans(Loan.STATUS_OVERDUE);
         } 
         else if (source == showCompletedBtn) {
-            filterLoans("Ολοκληρωμένος");
+            filterLoans(Loan.STATUS_COMPLETED);
         } 
         else if (source == showAllBtn) {
             tableSync();
@@ -254,9 +254,7 @@ public class LoanManagementSceneCreator extends SceneCreator implements EventHan
             // Counts the active and overdue loans of the selected student
             for (Loan loan : App.DataStore.getLoans()) {
                 if (loan.getStudent().getStudentId().equals(selectedStudent.getStudentId())) {
-                    String status = loan.getStatus();
-
-                    if (status.equals("Ενεργός") || status.equals("Καθυστερημένος")) {
+                    if (!loan.isReturned()) {
                         loans++;
                     }
                 }
@@ -274,7 +272,6 @@ public class LoanManagementSceneCreator extends SceneCreator implements EventHan
             Loan newLoan = new Loan(selectedStudent, selectedBook);
             App.DataStore.addLoan(newLoan);
             loanObservableList.add(newLoan);
-            selectedBook.setAvailable(false);
             bookObservableList.remove(selectedBook);
             loanTable.refresh();
             bookTable.refresh();
@@ -292,7 +289,7 @@ public class LoanManagementSceneCreator extends SceneCreator implements EventHan
     private void returnLoan() {
         Loan selectedLoan = loanTable.getSelectionModel().getSelectedItem();
 
-        if (selectedLoan != null && selectedLoan.getStatus().equals("Ενεργός")) {
+        if (selectedLoan != null && !selectedLoan.isReturned()) {
             selectedLoan.returnBook(LocalDate.now());
 
             // Adds the returned book back to the list of available books
@@ -316,7 +313,7 @@ public class LoanManagementSceneCreator extends SceneCreator implements EventHan
     private void calculateFine() {
         Loan selectedLoan = loanTable.getSelectionModel().getSelectedItem();
 
-        if (selectedLoan != null && selectedLoan.getStatus().equals("Καθυστερημένος")) {
+        if (selectedLoan != null && selectedLoan.isReturned() && selectedLoan.isOverdue()) {
 
             // Checks whether a fine has already been created for the selected loan
             boolean alreadyFined = App.DataStore.getFines().stream()
@@ -338,27 +335,22 @@ public class LoanManagementSceneCreator extends SceneCreator implements EventHan
         } 
         else {
             Alert alert = new Alert(Alert.AlertType.WARNING,
-                    "Επιλέξτε καθυστερημένο δανεισμό για υπολογισμό προστίμου.");
+                    "Επιλέξτε καθυστερημένο δανεισμό που έχει επιστραφεί για υπολογισμό προστίμου.");
             alert.showAndWait();
         }
     }
 
     // Filters the displayed loans according to their current status
     private void filterLoans(String status) {
-        if (status.equals("Προβολή δανεισμών")) {
-            loanObservableList.setAll(App.DataStore.getLoans());
-        } 
-        else {
-            List<Loan> filtered = new ArrayList<>();
+        List<Loan> filtered = new ArrayList<>();
 
-            for (Loan loan : App.DataStore.getLoans()) {
-                if (loan.getStatus().equals(status)) {
-                    filtered.add(loan);
-                }
+        for (Loan loan : App.DataStore.getLoans()) {
+            if (loan.getStatus().equals(status)) {
+                filtered.add(loan);
             }
-
-            loanObservableList.setAll(filtered);
         }
+
+        loanObservableList.setAll(filtered);
     }
 
     // Synchronizes the loan table with the current application data

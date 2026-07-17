@@ -95,11 +95,11 @@ public class FineManagementSceneCreator extends SceneCreator implements EventHan
 
         // Displays only pending fines
         if (source == showPendingBtn) {
-            filterFines("Εκκρεμεί");
+            filterFines(Fine.STATUS_PENDING);
         }
         // Displays only paid fines
         else if (source == showPaidBtn) {
-            filterFines("Πληρωμένο");
+            filterFines(Fine.STATUS_PAID);
         }
         // Processes the payment of the selected fine
         else if (source == payFineBtn) {
@@ -132,7 +132,7 @@ public class FineManagementSceneCreator extends SceneCreator implements EventHan
     private void paySelectedFine() {
         Fine selectedFine = fineTable.getSelectionModel().getSelectedItem();
 
-        if (selectedFine != null && selectedFine.getStatus().equals("Εκκρεμεί")) {
+        if (selectedFine != null && Fine.STATUS_PENDING.equals(selectedFine.getStatus())) {
             selectedFine.payFine();
             App.DataStore.updateFine(selectedFine);
             fineObservableList.setAll(App.DataStore.getFines());

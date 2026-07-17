@@ -2,8 +2,13 @@ package com.dgiakeimis.library_management_app;
 
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.Objects;
 
 public class Loan {
+
+    public static final String STATUS_ACTIVE = "Ενεργός";
+    public static final String STATUS_COMPLETED = "Ολοκληρωμένος";
+    public static final String STATUS_OVERDUE = "Καθυστερημένος";
 
     // Counter used to generate a unique ID for each loan
     private static int loanCounter = 1;
@@ -14,14 +19,8 @@ public class Loan {
     // Stores the student associated with the loan
     private Student student;
 
-    // Stores the full name of the student
-    private String studentName;
-
     // Stores the book associated with the loan
     private Book book;
-
-    // Stores the title of the borrowed book
-    private String bookTitle;
 
     // Stores the date when the loan was created
     private LocalDate loanDate;
@@ -32,42 +31,35 @@ public class Loan {
     // Stores the date when the book was returned
     private LocalDate returnDate;
 
-    // Indicates whether the loan is overdue
-    private boolean isOverdue;
-
-    // Stores the current status of the loan
-    private String status;
-
     // Creates a new loan and initializes its student, book, dates, and status
     public Loan(Student student, Book book) { 
         this.loanId = loanCounter++;
         this.setStudent(student);
         this.setBook(book);
-        this.studentName = student.getFullName();
-        this.bookTitle = book.getTitle();
         this.loanDate = LocalDate.now();
         this.dueDate = loanDate.plusDays(14);
-        this.setStatus("Ενεργός");
-        this.setOverdue(false);
         book.setAvailable(false);
     }
 
     // Processes the return of a book and updates the loan status and book availability
     public void returnBook(LocalDate returnDate) {
-        this.returnDate = returnDate;
-        if (returnDate.isAfter(dueDate)) {
-            this.isOverdue = true;
-            this.status = "Καθυστερημένος";
-        } else {
-            this.status = "Ολοκληρωμένος";
+        Objects.requireNonNull(returnDate, "Return date is required");
+        if (isReturned()) {
+            throw new IllegalStateException("This loan has already been returned");
         }
+        if (returnDate.isBefore(loanDate)) {
+            throw new IllegalArgumentException("Return date cannot be before loan date");
+        }
+
+        this.returnDate = returnDate;
         book.setAvailable(true);
     }
 
     // Calculates and returns the number of overdue days
     public int getOverdueDays() {
-        if (returnDate != null && returnDate.isAfter(dueDate)) {
-            return (int) ChronoUnit.DAYS.between(dueDate, returnDate);
+        LocalDate comparisonDate = returnDate == null ? LocalDate.now() : returnDate;
+        if (comparisonDate.isAfter(dueDate)) {
+            return Math.toIntExact(ChronoUnit.DAYS.between(dueDate, comparisonDate));
         }
         return 0;
     }
@@ -99,12 +91,12 @@ public class Loan {
 
     // Returns the full name of the student associated with the loan
     public String getStudentName() {
-        return studentName;
+        return student.getFullName();
     }
 
     // Returns the title of the borrowed book
     public String getBookTitle() {
-        return bookTitle;
+        return book.getTitle();
     }
 
     // Returns the student associated with the loan
@@ -119,55 +111,49 @@ public class Loan {
 
     // Returns whether the loan is overdue
     public boolean isOverdue() {
-        return isOverdue;
+        return getOverdueDays() > 0;
     }
 
     // Returns the current status of the loan
     public String getStatus() {
-        return status; 
+        if (!isReturned()) {
+            return isOverdue() ? STATUS_OVERDUE : STATUS_ACTIVE;
+        }
+        return isOverdue() ? STATUS_OVERDUE : STATUS_COMPLETED;
     }
 
     // Updates the student associated with the loan and the stored student name
     public void setStudent(Student student) {
-        this.student = student;
-        this.studentName = student.getFullName();
+        this.student = Objects.requireNonNull(student, "Student is required");
     }
 
     // Updates the book associated with the loan and the stored book title
     public void setBook(Book book) {
-        this.book = book;
-        this.bookTitle = book.getTitle();
+        this.book = Objects.requireNonNull(book, "Book is required");
     }
 
     // Updates the loan creation date
     public void setLoanDate(LocalDate loanDate) {
+        Objects.requireNonNull(loanDate, "Loan date is required");
+        if (dueDate != null && loanDate.isAfter(dueDate)) {
+            throw new IllegalArgumentException("Loan date cannot be after due date");
+        }
         this.loanDate = loanDate;
     }
 
     // Updates the due date of the loan
     public void setDueDate(LocalDate dueDate) {
+        Objects.requireNonNull(dueDate, "Due date is required");
+        if (loanDate != null && dueDate.isBefore(loanDate)) {
+            throw new IllegalArgumentException("Due date cannot be before loan date");
+        }
         this.dueDate = dueDate;
-    }
-
-    // Updates the date when the book was returned
-    public void setReturnDate(LocalDate returnDate) {
-        this.returnDate = returnDate;
-    }
-
-    // Updates the current status of the loan
-    public void setStatus(String status) {
-        this.status = status;
-    }
-
-    // Updates whether the loan is overdue
-    public void setOverdue(boolean isOverdue) {
-        this.isOverdue = isOverdue;
     }
 
     // Returns a readable description of the loan
     @Override
     public String toString() {
         return "Loan #" + loanId + ": " + book.getTitle() + " to " + student.getFullName()
-                + " (Status: " + status + ")";
+                + " (Status: " + getStatus() + ")";
     }
 }

@@ -3,8 +3,13 @@ bin/
 .settings/
 .classpath
 .project
+.idea/
+.vscode/
+.factorypath
 
 *.class
+*.iml
 *.log
 .DS_Store
 Thumbs.db
+dependency-reduced-pom.xml
