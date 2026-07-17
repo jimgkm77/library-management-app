@@ -15,8 +15,8 @@ public class Student extends User {
     public Student(String firstName, String lastName, String birthDate, String phone, String email,
                    String studentId, String department) {
         super(firstName, lastName, birthDate, phone, email);
-        this.studentId = studentId;
-        this.department = department;
+        this.setStudentId(studentId);
+        this.setDepartment(department);
     }
 
     // Returns the unique registration number of the student
@@ -36,16 +36,19 @@ public class Student extends User {
 
     // Updates the registration number of the student
     public void setStudentId(String studentId) {
-        this.studentId = studentId;
+        this.studentId = requireNonBlank(studentId, "Student ID");
     }
 
     // Updates the academic department of the student
     public void setDepartment(String department) {
-        this.department = department;
+        this.department = requireNonBlank(department, "Department");
     }
 
     // Updates the maximum number of books the student can borrow
     public void setMaxBooks(int maxBooks) {
+        if (maxBooks <= 0) {
+            throw new IllegalArgumentException("Maximum books must be greater than zero");
+        }
         this.maxBooks = maxBooks;
     }
 

@@ -1,5 +1,7 @@
 package com.dgiakeimis.library_management_app;
 
+import java.time.Year;
+
 public class Book {
 
     // Stores the main information and availability status of a book
@@ -59,36 +61,46 @@ public class Book {
 
     // Updates the ISBN of the book
     public void setIsbn(String isbn) {
-        this.isbn = isbn;
+        this.isbn = requireNonBlank(isbn, "ISBN");
     }
 
     // Updates the title of the book
     public void setTitle(String title) {
-        this.title = title;
+        this.title = requireNonBlank(title, "Title");
     }
 
     // Updates the author of the book
     public void setAuthor(String author) {
-        this.author = author;
+        this.author = requireNonBlank(author, "Author");
     }
 
     // Updates the publisher of the book
     public void setPublisher(String publisher) {
-        this.publisher = publisher;
+        this.publisher = requireNonBlank(publisher, "Publisher");
     }
 
     // Updates the publication year of the book
     public void setYear(int year) {
+        if (year < 1450 || year > Year.now().getValue()) {
+            throw new IllegalArgumentException("Publication year is invalid");
+        }
         this.year = year;
     }
 
     // Updates the category of the book
     public void setCategory(String category) {
-        this.category = category;
+        this.category = requireNonBlank(category, "Category");
     }
 
     // Updates the availability status of the book
     public void setAvailable(boolean available) {
         this.available = available;
+    }
+
+    private static String requireNonBlank(String value, String fieldName) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(fieldName + " is required");
+        }
+        return value.trim();
     }
 }

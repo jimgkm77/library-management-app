@@ -16,7 +16,6 @@ import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.scene.control.Alert;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.FlowPane;
-import javafx.stage.Stage;
 
 public class BookManagementSceneCreator extends SceneCreator implements EventHandler<MouseEvent> {
 
@@ -30,22 +29,17 @@ public class BookManagementSceneCreator extends SceneCreator implements EventHan
     // Labels for the book input fields
     Label titleLbl, authorLbl, isbnLbl, publisherLbl, yearLbl, categoryLbl, availableLbl;
 
-    // Stores a newly created book before it is added to the application data
-    Book newBook;
-
     // Input fields used to enter and edit book information
     TextField titleField, authorField, isbnField, publisherField, yearOfPublicationField, categoryField;
 
     // Indicates whether a book is available for borrowing
     CheckBox availableCheckBox;
 
-    Stage stage;
-
     // Table used to display the books stored in the application
     TableView<Book> bookManagementTableView;
 
     // Observable list used to display and update book data in the table
-    private static final ObservableList<Book> booklist = FXCollections.observableArrayList(App.DataStore.getBooks());
+    private final ObservableList<Book> bookList = FXCollections.observableArrayList();
 
     // Initializes the interface components and configures the book management scene
     public BookManagementSceneCreator(int width, int height) {
@@ -71,6 +65,7 @@ public class BookManagementSceneCreator extends SceneCreator implements EventHan
         yearOfPublicationField = new TextField();
         categoryField = new TextField();
         availableCheckBox = new CheckBox("Διαθεσιμότητα");
+        availableCheckBox.setSelected(true);
 
         // Creates the book management and navigation buttons
         newBookBtn = new Button("Προσθήκη");
@@ -168,10 +163,9 @@ public class BookManagementSceneCreator extends SceneCreator implements EventHan
     }
 
     // Creates a new book and adds it to the application data and observable list
-    public void addBook(String isbn, String title, String author, String publisher, int year, String category, boolean available) {
-        newBook = new Book(isbn, title, author, publisher, year, category, available);
-        App.DataStore.addBook(newBook);
-        booklist.add(newBook);
+    public void addBook(Book book) {
+        App.DataStore.addBook(book);
+        tableSync();
     }
 
     // Creates and returns the book management scene
@@ -188,31 +182,24 @@ public class BookManagementSceneCreator extends SceneCreator implements EventHan
         // Creates and adds a new book using the values entered in the input fields
         if (source == newBookBtn) {
             try {
-                String title = titleField.getText();
-                String author = authorField.getText();
-                String isbn = isbnField.getText();
-                String publisher = publisherField.getText();
-                int year = Integer.parseInt(yearOfPublicationField.getText().trim());
-                String category = categoryField.getText();
-                boolean available = availableCheckBox.isSelected();
-
-                addBook(isbn, title, author, publisher, year, category, available);
-                tableSync();
+                Book newBook = createBookFromInput();
+                ensureUniqueIsbn(newBook.getIsbn(), null);
+                addBook(newBook);
                 clearTextFields();
-            } catch (NumberFormatException ex) {
-                Alert alert = new Alert(Alert.AlertType.ERROR);
-                alert.setTitle("Σφάλμα εισόδου");
-                alert.setHeaderText("Μη έγκυρες αριθμητικές τιμές");
-                alert.setContentText("Βεβαιώσου ότι το έτος είναι αριθμός.");
-                alert.showAndWait();
+            } catch (IllegalArgumentException ex) {
+                showError("Σφάλμα εισόδου", ex.getMessage());
             }
         }
         // Deletes the selected book from the application data
         else if (source == deleteBookBtn) {
             Book selected = bookManagementTableView.getSelectionModel().getSelectedItem();
             if (selected != null) {
+                if (isReferencedByLoan(selected)) {
+                    showError("Η διαγραφή δεν επιτρέπεται",
+                            "Το βιβλίο συνδέεται με ιστορικό δανεισμού και δεν μπορεί να διαγραφεί.");
+                    return;
+                }
                 App.DataStore.removeBook(selected);
-                booklist.remove(selected);
                 tableSync();
                 clearTextFields();
             }
@@ -222,22 +209,26 @@ public class BookManagementSceneCreator extends SceneCreator implements EventHan
             Book selected = bookManagementTableView.getSelectionModel().getSelectedItem();
             if (selected != null) {
                 try {
-                    selected.setTitle(titleField.getText());
-                    selected.setAuthor(authorField.getText());
-                    selected.setIsbn(isbnField.getText());
-                    selected.setPublisher(publisherField.getText());
-                    selected.setYear(Integer.parseInt(yearOfPublicationField.getText().trim()));
-                    selected.setCategory(categoryField.getText());
-                    selected.setAvailable(availableCheckBox.isSelected());
+                    Book validatedBook = createBookFromInput();
+                    ensureUniqueIsbn(validatedBook.getIsbn(), selected);
+
+                    if (hasActiveLoan(selected) && validatedBook.isAvailable()) {
+                        throw new IllegalArgumentException(
+                                "Ένα βιβλίο με ενεργό δανεισμό δεν μπορεί να δηλωθεί ως διαθέσιμο.");
+                    }
+
+                    selected.setTitle(validatedBook.getTitle());
+                    selected.setAuthor(validatedBook.getAuthor());
+                    selected.setIsbn(validatedBook.getIsbn());
+                    selected.setPublisher(validatedBook.getPublisher());
+                    selected.setYear(validatedBook.getYear());
+                    selected.setCategory(validatedBook.getCategory());
+                    selected.setAvailable(validatedBook.isAvailable());
                     tableSync();
                     bookManagementTableView.refresh();
                     clearTextFields();
-                } catch (NumberFormatException ex) {
-                    Alert alert = new Alert(Alert.AlertType.ERROR);
-                    alert.setTitle("Σφάλμα επεξεργασίας");
-                    alert.setHeaderText("Μη έγκυρες αριθμητικές τιμές");
-                    alert.setContentText("Βεβαιώσου ότι το έτος είναι αριθμός.");
-                    alert.showAndWait();
+                } catch (IllegalArgumentException ex) {
+                    showError("Σφάλμα επεξεργασίας", ex.getMessage());
                 }
             }
         }
@@ -251,7 +242,8 @@ public class BookManagementSceneCreator extends SceneCreator implements EventHan
 
     // Synchronizes the table contents with the observable book list
     public void tableSync() {
-        bookManagementTableView.getItems().setAll(booklist);
+        bookList.setAll(App.DataStore.getBooks());
+        bookManagementTableView.setItems(bookList);
     }
 
     // Clears all book input fields after an operation is completed
@@ -262,6 +254,50 @@ public class BookManagementSceneCreator extends SceneCreator implements EventHan
         publisherField.clear();
         yearOfPublicationField.clear();
         categoryField.clear();
-        availableCheckBox.setSelected(false);
+        availableCheckBox.setSelected(true);
+    }
+
+    private Book createBookFromInput() {
+        int year;
+        try {
+            year = Integer.parseInt(yearOfPublicationField.getText().trim());
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException("Το έτος έκδοσης πρέπει να είναι έγκυρος αριθμός.", exception);
+        }
+
+        return new Book(
+                isbnField.getText(),
+                titleField.getText(),
+                authorField.getText(),
+                publisherField.getText(),
+                year,
+                categoryField.getText(),
+                availableCheckBox.isSelected());
+    }
+
+    private void ensureUniqueIsbn(String isbn, Book excludedBook) {
+        boolean duplicateExists = App.DataStore.getBooks().stream()
+                .anyMatch(book -> book != excludedBook && book.getIsbn().equalsIgnoreCase(isbn));
+        if (duplicateExists) {
+            throw new IllegalArgumentException("Υπάρχει ήδη βιβλίο με αυτό το ISBN.");
+        }
+    }
+
+    private boolean hasActiveLoan(Book book) {
+        return App.DataStore.getLoans().stream()
+                .anyMatch(loan -> loan.getBook() == book && !loan.isReturned());
+    }
+
+    private boolean isReferencedByLoan(Book book) {
+        return App.DataStore.getLoans().stream()
+                .anyMatch(loan -> loan.getBook() == book);
+    }
+
+    private void showError(String title, String message) {
+        Alert alert = new Alert(Alert.AlertType.ERROR);
+        alert.setTitle(title);
+        alert.setHeaderText(null);
+        alert.setContentText(message);
+        alert.showAndWait();
     }
 }
